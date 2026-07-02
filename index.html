@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Moizflix - iOS Edition</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- GSAP -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <!-- Canvas Confetti -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+        
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #f2f2f7; /* iOS Light Mode Background */
+            color: #1c1c1e;
+            -webkit-font-smoothing: antialiased;
+            overflow: hidden; 
+        }
+
+        ::-webkit-scrollbar { display: none; }
+        * { -ms-overflow-style: none; scrollbar-width: none; -webkit-tap-highlight-color: transparent; }
+
+        /* iOS Frosted Glass Effect */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.75);
+            backdrop-filter: saturate(180%) blur(20px);
+            -webkit-backdrop-filter: saturate(180%) blur(20px);
+            border-bottom: 0.5px solid rgba(0, 0, 0, 0.1);
+        }
+
+        .glass-nav {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: saturate(180%) blur(25px);
+            -webkit-backdrop-filter: saturate(180%) blur(25px);
+            border-top: 0.5px solid rgba(0, 0, 0, 0.1);
+        }
+
+        .pt-safe { padding-top: env(safe-area-inset-top, 15px); }
+        .pb-safe { padding-bottom: env(safe-area-inset-bottom, 20px); }
+
+        .text-gradient {
+            background: linear-gradient(90deg, #ff2a55, #ff5e62);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .movie-card { transition: transform 0.2s ease, filter 0.2s; }
+        .movie-card:active { transform: scale(0.95); filter: brightness(0.9); }
+
+        .category-btn { white-space: nowrap; transition: all 0.3s; background: white; }
+        .category-btn.active { background-color: #ff2a55; color: white; font-weight: 600; border-color: #ff2a55; box-shadow: 0 4px 10px rgba(255, 42, 85, 0.3); }
+
+        .nav-item { transition: color 0.3s; cursor: pointer; color: #8e8e93; }
+        .nav-item.active { color: #ff2a55; }
+
+        .search-box { background: rgba(0,0,0,0.06); border: 1px solid rgba(0,0,0,0.05); transition: all 0.3s; }
+        .search-box:focus-within { border-color: #ff2a55; background: rgba(0,0,0,0.02); box-shadow: 0 0 0 3px rgba(255,42,85,0.1); }
+
+        /* App Views */
+        .app-view { display: none; width: 100%; height: 100%; overflow-y: auto; padding-top: 85px; padding-bottom: 90px; }
+        .app-view.active { display: block; }
+        
+        /* Custom Toast Notification */
+        #toast { position: fixed; top: -50px; left: 50%; transform: translateX(-50%); background: #333; color: white; padding: 12px 24px; border-radius: 30px; font-weight: 600; font-size: 14px; z-index: 200; opacity: 0; box-shadow: 0 10px 30px rgba(0,0,0,0.2); pointer-events: none; }
+    </style>
+</head>
+<body>
+
+    <!-- 3D INTRO SCREEN -->
+    <div id="intro-screen" class="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#f2f2f7]">
+        <div id="canvas-container" class="absolute inset-0 z-0"></div>
+        <div class="relative z-10 flex flex-col items-center text-center px-6">
+            <h1 id="intro-title" class="text-6xl md:text-8xl font-extrabold mb-2 tracking-tight text-gradient drop-shadow-sm">Moizflix</h1>
+            <p id="intro-subtitle" class="text-gray-500 font-medium text-sm md:text-lg mb-10 max-w-sm">Premium iOS Experience</p>
+            <button id="enter-btn" class="box-shadow hover:scale-105 transition-transform px-8 py-4 bg-[#ff2a55] text-white font-bold rounded-full text-lg flex items-center gap-2" style="box-shadow: 0 8px 25px rgba(255, 42, 85, 0.4);">
+                Enter App
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- MAIN APP WRAPPER -->
+    <div id="main-app" class="hidden absolute inset-0 w-full h-full flex flex-col">
+        
+        <!-- HEADER -->
+        <header class="glass-panel absolute top-0 w-full pt-safe z-40 h-[80px] flex items-center justify-center">
+            <h1 class="text-xl font-bold tracking-tight text-black flex items-center gap-2">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="#ff2a55" stroke="#ff2a55" stroke-width="1"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                <span id="header-title">Moizflix</span>
+            </h1>
+        </header>
+
+        <!-- ================= VIEW 1: HOME ================= -->
+        <main id="view-home" class="app-view active px-4 scroll-smooth">
+            <div class="w-full overflow-x-auto flex gap-2 pb-4 mb-2" id="category-container">
+                <button onclick="fetchCategory('trending', this)" class="category-btn active px-5 py-2 rounded-full border border-gray-200 text-sm text-gray-700 shadow-sm">🔥 Trending</button>
+                <button onclick="fetchCategory('bollywood', this)" class="category-btn px-5 py-2 rounded-full border border-gray-200 text-sm text-gray-700 shadow-sm">🇮🇳 Bollywood</button>
+                <button onclick="fetchCategory('hollywood', this)" class="category-btn px-5 py-2 rounded-full border border-gray-200 text-sm text-gray-700 shadow-sm">🇺🇸 Hollywood</button>
+                <button onclick="fetchCategory('action', this)" class="category-btn px-5 py-2 rounded-full border border-gray-200 text-sm text-gray-700 shadow-sm">⚔️ Action</button>
+                <button onclick="fetchCategory('comedy', this)" class="category-btn px-5 py-2 rounded-full border border-gray-200 text-sm text-gray-700 shadow-sm">😂 Comedy</button>
+                <button onclick="fetchCategory('horror', this)" class="category-btn px-5 py-2 rounded-full border border-gray-200 text-sm text-gray-700 shadow-sm">👻 Horror</button>
+            </div>
+            <h2 id="home-title" class="text-xl font-bold mb-4 text-black pl-2 border-l-4 border-[#ff2a55]">Trending Now</h2>
+            <div id="home-grid" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-x-4 gap-y-6"></div>
+        </main>
+
+        <!-- ================= VIEW 2: SEARCH ================= -->
+        <main id="view-search" class="app-view px-4">
+            <div class="search-box flex items-center rounded-2xl px-4 py-3 mb-6 mt-2">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8e8e93" stroke-width="2.5"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                <input type="text" id="search-input" placeholder="Search movies, actors, genres..." class="bg-transparent border-none outline-none text-black text-base w-full ml-3 placeholder-gray-400 font-medium">
+            </div>
+            <div id="search-grid" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-x-4 gap-y-6">
+                <p class="text-gray-400 col-span-full text-center mt-10 font-medium">Type a movie name above to start searching...</p>
+            </div>
+        </main>
+
+        <!-- ================= VIEW 3: DOWNLOADS ================= -->
+        <main id="view-downloads" class="app-view px-4">
+            <h2 class="text-xl font-bold mb-4 text-black pl-2 border-l-4 border-[#ff2a55]">Saved Offline</h2>
+            <div id="downloads-grid" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-x-4 gap-y-6"></div>
+        </main>
+
+        <!-- ================= VIEW 4: PROFILE ================= -->
+        <main id="view-profile" class="app-view px-4">
+            <div class="flex flex-col items-center mt-4 mb-8">
+                <div onclick="changeAvatar()" title="Tap to change avatar" class="relative w-28 h-28 rounded-full bg-gradient-to-tr from-[#ff2a55] to-[#ff5e62] p-1 mb-4 shadow-xl cursor-pointer hover:scale-105 transition-transform active:scale-95">
+                    <img id="profile-avatar" src="https://api.dicebear.com/7.x/avataaars/svg?seed=Moiz" alt="Avatar" class="w-full h-full rounded-full bg-white object-cover">
+                    <div class="absolute bottom-0 right-0 bg-white p-1.5 rounded-full shadow-md border border-gray-100">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+                    </div>
+                </div>
+                <h2 onclick="changeUsername()" title="Tap to edit name" class="text-2xl font-bold text-black flex items-center gap-2 cursor-pointer hover:text-[#ff2a55] transition-colors active:scale-95">
+                    <span id="profile-name">Moiz</span>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+                </h2>
+                <span class="bg-[#ff2a55] text-white text-xs font-bold px-3 py-1 rounded-full mt-2 uppercase tracking-wide shadow-md">Premium VIP</span>
+            </div>
+            <div class="bg-white rounded-3xl p-5 flex flex-col gap-4 border border-gray-100 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
+                <div class="flex justify-between items-center text-gray-800 border-b border-gray-100 pb-4">
+                    <span class="flex items-center gap-3 font-medium"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8e8e93" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg> Account Details</span>
+                    <span class="text-gray-400 text-sm font-medium">moiz@app.com</span>
+                </div>
+                <div class="flex justify-between items-center text-gray-800 border-b border-gray-100 pb-4">
+                    <span class="flex items-center gap-3 font-medium"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8e8e93" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg> Streaming Quality</span>
+                    <span class="text-[#ff2a55] text-sm font-bold">4K Ultra HD</span>
+                </div>
+                <div class="flex justify-between items-center text-gray-800 pb-1 cursor-pointer hover:opacity-70 transition-opacity active:scale-95" onclick="clearDownloads()">
+                    <span class="flex items-center gap-3 text-red-500 font-semibold"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg> Clear All Downloads</span>
+                </div>
+            </div>
+        </main>
+
+        <!-- BOTTOM NAVIGATION -->
+        <nav class="glass-nav absolute bottom-0 w-full h-[85px] pb-safe z-40 flex justify-around items-center px-4 md:px-20 text-[11px] font-bold">
+            <div onclick="switchTab('home', this)" class="nav-item active flex flex-col items-center gap-1.5">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+                <span>Home</span>
+            </div>
+            <div onclick="switchTab('search', this)" class="nav-item flex flex-col items-center gap-1.5">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                <span>Search</span>
+            </div>
+            <div onclick="switchTab('downloads', this)" class="nav-item flex flex-col items-center gap-1.5">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                <span>Downloads</span>
+            </div>
+            <div onclick="switchTab('profile', this)" class="nav-item flex flex-col items-center gap-1.5">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                <span>Profile</span>
+            </div>
+        </nav>
+    </div>
+
+    <!-- FULLSCREEN VIDEO PLAYER MODAL -->
+    <div id="player-modal" class="hidden fixed inset-0 z-[150] bg-black flex flex-col">
+        <!-- Main Top Header -->
+        <div class="w-full h-[80px] pt-safe px-4 flex items-center justify-between bg-black absolute top-0 z-20">
+            <button onclick="closePlayer()" class="text-white flex items-center gap-1 bg-white/20 px-4 py-2 rounded-full backdrop-blur-md active:scale-95 transition text-sm font-semibold">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"></polyline></svg> Back
+            </button>
+            <h3 id="player-title" class="text-white font-semibold truncate w-1/3 text-center text-sm">Movie</h3>
+            <div class="flex gap-2">
+                <button onclick="downloadCurrentMovie()" class="text-white flex items-center gap-1 bg-white/20 px-3 py-2 rounded-full backdrop-blur-md active:scale-95 transition text-sm">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                </button>
+                <button onclick="toggleFullscreen()" class="text-white flex items-center gap-1 bg-[#ff2a55] px-3 py-2 rounded-full shadow-lg active:scale-95 transition text-sm font-bold">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- NEW MULTI-SERVER SWITCHER (Find Subs & Languages Easily) -->
+        <div class="w-full px-4 py-3 bg-[#111] z-10 flex gap-2 overflow-x-auto absolute top-[80px] border-b border-gray-800 shadow-lg items-center">
+            <span class="text-gray-400 text-[11px] uppercase tracking-wider font-bold mr-1">Servers:</span>
+            <button onclick="changeServer('vidlink', this)" id="btn-vidlink" class="server-btn bg-[#ff2a55] text-white px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition active:scale-95 shadow-md">1: VidLink (Best Audio/CC)</button>
+            <button onclick="changeServer('embedsu', this)" id="btn-embedsu" class="server-btn bg-white/20 text-white px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition active:scale-95">2: EmbedSU (Fast/Dubs)</button>
+            <button onclick="changeServer('vidsrcto', this)" id="btn-vidsrcto" class="server-btn bg-white/20 text-white px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition active:scale-95">3: VidSrc (Backup)</button>
+        </div>
+
+        <div id="video-container" class="flex-grow w-full h-full flex items-center justify-center bg-black pt-[130px] pb-safe">
+            <iframe id="video-frame" class="w-full h-[80vh] md:h-full" src="" frameborder="0" allow="autoplay; encrypted-media; fullscreen; speaker; picture-in-picture"></iframe>
+        </div>
+    </div>
+
+    <!-- TOAST NOTIFICATION -->
+    <div id="toast">Saved Successfully!</div>
+
+    <!-- JAVASCRIPT LOGIC -->
+    <script>
+        const API_KEY = "236a2bd35efa3851b570de9c4ee6f3d2";
+        const IMG_URL = "https://image.tmdb.org/t/p/w500";
+        
+        const globalMovieData = {};
+        let currentPlayingMovieId = null;
+        let myDownloads = JSON.parse(localStorage.getItem('moizflix_downloads') || '[]');
+
+        // --- Custom Profile System ---
+        let userProfile = JSON.parse(localStorage.getItem('moizflix_profile')) || { name: 'Moiz', avatarSeed: 'Moiz' };
+
+        function loadProfileData() {
+            document.getElementById('profile-name').innerText = userProfile.name;
+            document.getElementById('profile-avatar').src = `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(userProfile.avatarSeed)}`;
+        }
+
+        function changeUsername() {
+            const newName = prompt("Enter your new Username:", userProfile.name);
+            if (newName && newName.trim() !== "") {
+                userProfile.name = newName.trim();
+                saveProfileData();
+                showToast("Username Updated!");
+            }
+        }
+
+        function changeAvatar() {
+            const newSeed = prompt("Enter any random word to generate a unique Avatar:", userProfile.avatarSeed);
+            if (newSeed && newSeed.trim() !== "") {
+                userProfile.avatarSeed = newSeed.trim();
+                saveProfileData();
+                showToast("Avatar Updated!");
+            }
+        }
+
+        function saveProfileData() {
+            localStorage.setItem('moizflix_profile', JSON.stringify(userProfile));
+            loadProfileData();
+        }
+
+        loadProfileData();
+
+        const endpoints = {
+            trending: `https://api.themoviedb.org/3/trending/movie/day?api_key=${API_KEY}`,
+            bollywood: `https://api.themoviedb.org/3/discover/movie?api_key=${API_KEY}&with_original_language=hi&sort_by=popularity.desc`,
+            hollywood: `https://api.themoviedb.org/3/discover/movie?api_key=${API_KEY}&with_original_language=en&sort_by=popularity.desc`,
+            action: `https://api.themoviedb.org/3/discover/movie?api_key=${API_KEY}&with_genres=28&sort_by=popularity.desc`,
+            comedy: `https://api.themoviedb.org/3/discover/movie?api_key=${API_KEY}&with_genres=35&sort_by=popularity.desc`,
+            horror: `https://api.themoviedb.org/3/discover/movie?api_key=${API_KEY}&with_genres=27&sort_by=popularity.desc`,
+        };
+
+        // --- TAB SWITCHING LOGIC ---
+        function switchTab(tabId, btnElement) {
+            if(btnElement) {
+                document.querySelectorAll('.nav-item').forEach(nav => nav.classList.remove('active'));
+                btnElement.classList.add('active');
+                gsap.fromTo(btnElement, { scale: 0.8 }, { scale: 1, duration: 0.4, ease: "back.out(2)" });
+            }
+
+            document.querySelectorAll('.app-view').forEach(view => {
+                view.classList.remove('active');
+            });
+            const targetView = document.getElementById(`view-${tabId}`);
+            targetView.classList.add('active');
+
+            const headerTitles = {
+                'home': 'Discover', 'search': 'Search', 'downloads': 'My Library', 'profile': 'My Profile'
+            };
+            document.getElementById('header-title').innerText = headerTitles[tabId];
+
+            if (tabId === 'downloads') loadDownloadsView();
+            
+            targetView.scrollTop = 0;
+            gsap.fromTo(targetView, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.3 });
+        }
+
+        // --- FETCHING & DISPLAYING MOVIES ---
+        async function fetchMovies(url, targetGridId) {
+            const grid = document.getElementById(targetGridId);
+            grid.innerHTML = "<p class='text-gray-400 font-medium col-span-full text-center mt-10'>Loading movies...</p>";
+            try {
+                const response = await fetch(url);
+                const data = await response.json();
+                renderMovieCards(data.results, targetGridId);
+            } catch (error) {
+                grid.innerHTML = "<p class='text-red-500 font-medium col-span-full text-center mt-10'>Failed to load connection.</p>";
+            }
+        }
+
+        function renderMovieCards(movies, gridId) {
+            const grid = document.getElementById(gridId);
+            grid.innerHTML = ""; 
+
+            if(movies.length === 0) {
+                grid.innerHTML = "<p class='text-gray-400 col-span-full text-center mt-10'>No movies found.</p>";
+                return;
+            }
+
+            movies.forEach((movie, index) => {
+                if(!movie.poster_path) return;
+                
+                globalMovieData[movie.id] = movie;
+                const releaseYear = movie.release_date ? movie.release_date.split('-')[0] : "N/A";
+                const title = movie.title || movie.name;
+
+                const movieCard = `
+                    <div class="movie-card flex flex-col gap-2 cursor-pointer" onclick="playMovie(${movie.id})" style="opacity:0; animation: fadeIn 0.4s ease forwards ${index * 0.03}s;">
+                        <div class="relative w-full aspect-[2/3] rounded-2xl overflow-hidden shadow-[0_8px_20px_rgb(0,0,0,0.1)] bg-gray-200 border border-gray-100">
+                            <img src="${IMG_URL + movie.poster_path}" alt="Poster" class="w-full h-full object-cover" loading="lazy">
+                            <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 hover:opacity-100 transition-opacity flex items-end p-3">
+                                <svg width="40" height="40" viewBox="0 0 24 24" fill="#ff2a55" stroke="none"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                            </div>
+                        </div>
+                        <div class="px-1">
+                            <h3 class="text-[13px] font-bold text-gray-900 truncate tracking-tight">${title}</h3>
+                            <div class="flex justify-between items-center text-[11px] text-gray-500 font-medium mt-0.5">
+                                <span>${releaseYear}</span>
+                                <span class="flex items-center gap-1 text-orange-500 font-bold"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15 8 22 9 17 14 18 21 12 18 6 21 7 14 2 9 9 8 12 2"></polygon></svg> ${(movie.vote_average || 0).toFixed(1)}</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                grid.innerHTML += movieCard;
+            });
+        }
+
+        function fetchCategory(categoryKey, btnElement) {
+            document.querySelectorAll('.category-btn').forEach(btn => btn.classList.remove('active', 'bg-[#ff2a55]', 'text-white', 'font-semibold', 'shadow-sm'));
+            btnElement.classList.add('active', 'bg-[#ff2a55]', 'text-white', 'font-semibold', 'shadow-sm');
+            document.getElementById('home-title').innerText = btnElement.innerText.replace(/[\u2700-\u27BF]|[\uE000-\uF8FF]|\uD83C[\uDC00-\uDFFF]|\uD83D[\uDC00-\uDFFF]|[\u2011-\u26FF]|\uD83E[\uDD10-\uDDFF]/g, '').trim();
+            fetchMovies(endpoints[categoryKey], 'home-grid');
+        }
+
+        let searchTimeout = null;
+        document.getElementById('search-input').addEventListener('input', function(e) {
+            clearTimeout(searchTimeout);
+            const query = e.target.value.trim();
+            const grid = document.getElementById('search-grid');
+            
+            if(query.length > 0) {
+                grid.innerHTML = "<p class='text-gray-400 font-medium col-span-full text-center mt-10'>Searching...</p>";
+                searchTimeout = setTimeout(() => {
+                    const searchUrl = `https://api.themoviedb.org/3/search/movie?api_key=${API_KEY}&query=${encodeURIComponent(query)}`;
+                    fetchMovies(searchUrl, 'search-grid');
+                }, 500); 
+            } else {
+                grid.innerHTML = "<p class='text-gray-400 col-span-full text-center mt-10 font-medium'>Type a movie name above to start searching...</p>";
+            }
+        });
+
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            toast.innerText = message;
+            gsap.fromTo(toast, { y: 0, opacity: 0 }, { y: 140, opacity: 1, duration: 0.5, ease: "back.out" });
+            setTimeout(() => gsap.to(toast, { y: 0, opacity: 0, duration: 0.4 }), 2500);
+        }
+
+        function downloadCurrentMovie() {
+            if(!currentPlayingMovieId) return;
+            const movie = globalMovieData[currentPlayingMovieId];
+            
+            if(!myDownloads.find(m => m.id === movie.id)) {
+                myDownloads.push(movie);
+                localStorage.setItem('moizflix_downloads', JSON.stringify(myDownloads));
+                showToast("Saved to Library!");
+            } else {
+                showToast("Already in Library!");
+            }
+        }
+
+        function loadDownloadsView() {
+            myDownloads = JSON.parse(localStorage.getItem('moizflix_downloads') || '[]');
+            const grid = document.getElementById('downloads-grid');
+            grid.innerHTML = "";
+
+            if(myDownloads.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-full flex flex-col items-center justify-center mt-20 text-gray-400">
+                        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="mb-4"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                        <p class="font-medium text-lg">Your Library is Empty</p>
+                        <p class="text-sm mt-1">Tap the save icon while watching a movie.</p>
+                    </div>`;
+                return;
+            }
+            renderMovieCards(myDownloads, 'downloads-grid');
+        }
+
+        function clearDownloads() {
+            if(confirm("Are you sure you want to clear your saved library?")) {
+                localStorage.removeItem('moizflix_downloads');
+                myDownloads = [];
+                showToast("Library Cleared!");
+                loadDownloadsView();
+            }
+        }
+
+        // --- NEW VIDEO PLAYER LOGIC WITH SERVERS ---
+        function playMovie(id) {
+            currentPlayingMovieId = id;
+            const movie = globalMovieData[id];
+            
+            const playerModal = document.getElementById('player-modal');
+            document.getElementById('player-title').innerText = movie.title || movie.name;
+            
+            // Set VidLink as default Server 1 and reset UI buttons
+            changeServer('vidlink', document.getElementById('btn-vidlink'));
+            
+            playerModal.classList.remove('hidden');
+            gsap.fromTo(playerModal, { y: window.innerHeight, opacity: 0 }, { y: 0, opacity: 1, duration: 0.4, ease: "power3.out" });
+        }
+
+        function changeServer(serverType, btnElement) {
+            // Reset Server Buttons Styling
+            document.querySelectorAll('.server-btn').forEach(btn => {
+                btn.classList.remove('bg-[#ff2a55]', 'shadow-md');
+                btn.classList.add('bg-white/20');
+            });
+            // Make Active Button Red
+            if(btnElement) {
+                btnElement.classList.remove('bg-white/20');
+                btnElement.classList.add('bg-[#ff2a55]', 'shadow-md');
+            }
+
+            const id = currentPlayingMovieId;
+            const videoFrame = document.getElementById('video-frame');
+            
+            // Load Different Premium Providers
+            if (serverType === 'vidlink') {
+                videoFrame.src = `https://vidlink.pro/movie/${id}`;
+            } else if (serverType === 'embedsu') {
+                videoFrame.src = `https://embed.su/embed/movie/${id}`;
+            } else if (serverType === 'vidsrcto') {
+                videoFrame.src = `https://vidsrc.to/embed/movie/${id}`;
+            }
+        }
+
+        function closePlayer() {
+            const playerModal = document.getElementById('player-modal');
+            const videoFrame = document.getElementById('video-frame');
+            
+            if (document.fullscreenElement) {
+                document.exitFullscreen().catch(err => console.log(err));
+            }
+
+            gsap.to(playerModal, { y: window.innerHeight, opacity: 0, duration: 0.3, ease: "power3.in", onComplete: () => {
+                playerModal.classList.add('hidden');
+                videoFrame.src = ""; 
+                currentPlayingMovieId = null;
+            }});
+        }
+
+        function toggleFullscreen() {
+            const videoContainer = document.getElementById('video-container');
+            if (!document.fullscreenElement) {
+                if (videoContainer.requestFullscreen) videoContainer.requestFullscreen();
+                else if (videoContainer.webkitRequestFullscreen) videoContainer.webkitRequestFullscreen();
+                
+                if (screen.orientation && screen.orientation.lock) {
+                    screen.orientation.lock('landscape').catch(() => {});
+                }
+            } else {
+                if (document.exitFullscreen) document.exitFullscreen();
+                else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+                if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
+            }
+        }
+
+        const styleSheet = document.createElement("style");
+        styleSheet.innerText = `@keyframes fadeIn { to { opacity: 1; transform: translateY(0); } from { opacity: 0; transform: translateY(15px); } }`;
+        document.head.appendChild(styleSheet);
+
+
+        // --- 3D INTRO ANIMATION ---
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+        const geometry = new THREE.BufferGeometry();
+        const vertices = [];
+        for (let i = 0; i < 1500; i++) vertices.push((Math.random() - 0.5) * 2000, (Math.random() - 0.5) * 2000, -Math.random() * 2000);
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+        
+        const particles = new THREE.Points(geometry, new THREE.PointsMaterial({ color: 0x999999, size: 2.5, transparent: true, opacity: 0.4 }));
+        scene.add(particles);
+        camera.position.z = 1;
+
+        let animationId;
+        function animate3D() {
+            animationId = requestAnimationFrame(animate3D);
+            const positions = particles.geometry.attributes.position.array;
+            for (let i = 2; i < positions.length; i += 3) {
+                positions[i] += 2.5;
+                if (positions[i] > 100) positions[i] = -2000;
+            }
+            particles.geometry.attributes.position.needsUpdate = true;
+            renderer.render(scene, camera);
+        }
+        animate3D();
+
+        gsap.from("#intro-title", { scale: 0.8, opacity: 0, duration: 1, ease: "back.out(1.7)", delay: 0.2 });
+        gsap.from("#intro-subtitle", { y: 20, opacity: 0, duration: 1, delay: 0.4 });
+        gsap.from("#enter-btn", { y: 30, opacity: 0, duration: 1, ease: "power2.out", delay: 0.6 });
+
+        document.getElementById('enter-btn').addEventListener('click', () => {
+            fetchMovies(endpoints.trending, 'home-grid'); 
+
+            confetti({ particleCount: 150, spread: 80, origin: { y: 0.6 }, colors: ['#ff2a55', '#333333'] });
+            gsap.to(camera.position, { z: -1500, duration: 1.5, ease: "power2.in" });
+            gsap.to("#intro-title, #intro-subtitle, #enter-btn", { y: -50, opacity: 0, duration: 0.6, stagger: 0.1 });
+
+            setTimeout(() => {
+                cancelAnimationFrame(animationId); 
+                document.getElementById('intro-screen').style.display = 'none';
+                
+                const mainApp = document.getElementById('main-app');
+                mainApp.classList.remove('hidden');
+
+                gsap.from("header", { y: -80, duration: 0.8, ease: "expo.out" });
+                gsap.from("nav", { y: 80, duration: 0.8, ease: "expo.out" });
+            }, 1200);
+        });
+    </script>
+</body>
+</html>
